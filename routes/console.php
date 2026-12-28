@@ -28,18 +28,18 @@ Artisan::command('bench {question} {--models=deepseek/deepseek-v4.1-flash-1017,q
             }
         }
 
-        $this->line("<info>{$model}</info> : " . Str::limit(str_replace("\n", ' ', $stream->text), 200));
+        $this->line("<info>{$model}</info> : ".Str::limit(str_replace("\n", ' ', $stream->text), 200));
 
         $price = $prices[$model]['pricing'];
         $cost = $stream->usage->inputTokens * $price['prompt'] + $stream->usage->outputTokens * $price['completion'];
 
         $rows[] = [
             $model,
-            number_format(microtime(true) - $start, 1, ',', ' ') . ' s',
+            number_format(microtime(true) - $start, 1, ',', ' ').' s',
             $stream->usage->inputTokens,
             $stream->usage->outputTokens,
             $stream->usage->reasoningTokens ?? 0,
-            number_format($cost, 6, ',', ' ') . ' $',
+            number_format($cost, 6, ',', ' ').' $',
         ];
     }
 
