@@ -43,3 +43,12 @@ yarn-error.log
 /boost.json
 /opencode.json
 /opencode.jsonc
+# Secrets et variables d'environnement
+.env
+.env.*
+!.env.example
+
+# Clés et certificats
+*.pem
+*.key
+secrets/
