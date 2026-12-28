@@ -1,38 +1,250 @@
+# ============================================================
+# WORKFLOW : TESTS ET SÉCURITÉ
+# ============================================================
+
 name: tests
 
+# Déclenche le workflow sur les pushes vers main
+# et sur les Pull Requests.
 on:
   push:
     branches:
       - main
   pull_request:
 
+# Permissions minimales par défaut.
+# Chaque job peut définir des permissions supplémentaires si nécessaire.
 permissions:
   contents: read
 
 jobs:
+  # ==========================================================
+  # JOB 1 : CI
+  # Installation, formatage et vérifications du projet Laravel.
+  # ==========================================================
+
   ci:
     runs-on: ubuntu-latest
 
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+    # L'auto-commit du formatage nécessite le droit d'écriture.
+    permissions:
+      contents: write
 
+    steps:
+      # Récupération du code.
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # Pour une PR interne, récupère sa branche source.
+          # Pour les autres événements, utilise la référence de l'événement.
+          ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.ref }}
+
+          # Les identifiants Git ne sont conservés que pour les événements
+          # où le job peut légitimement pousser un commit de formatage.
+          persist-credentials: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+
+      # Installation de PHP et Composer.
       - name: Setup PHP
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
-          php-version: '8.4'
+          php-version: "8.5"
           tools: composer:v2
           coverage: none
 
+      # Installation de Node.js pour les outils frontend.
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: "24"
 
+      # Installation / préparation de l'application.
       - name: Setup Application
         run: composer setup
 
+      # Formatage PHP uniquement sur les pushes et PR internes.
+      - name: Fix PHP code with Laravel Pint
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        run: composer lint
+
+      # Formatage frontend.
+      # L'échec de cette étape reste non bloquant, comme dans le workflow initial.
+      - name: Fix frontend code with Vite+
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        run: npm run check:fix
+        continue-on-error: true
+
+      # Enregistre les modifications de formatage des fichiers déjà suivis.
+      - name: Commit and push formatting changes
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: stefanzweifel/git-auto-commit-action@v7
+        with:
+          commit_message: "style: apply automatic code formatting"
+          add_options: "-u"
+          status_options: "--untracked-files=no"
+
+      # Lance les contrôles définis dans composer.json.
       - name: Run CI Checks
         run: composer ci:check
+
+  # ==========================================================
+  # JOB 2 : SECURITY AUDIT
+  # Contrôles de fichiers sensibles, secrets et données personnelles.
+  # Ce job ne reçoit aucun droit d'écriture sur le dépôt.
+  # ==========================================================
+
+  security:
+    name: Security audit
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      # Récupère tout l'historique accessible afin de contrôler
+      # les anciens commits, pas uniquement le dernier état du dépôt.
+      - name: Checkout complete Git history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # --------------------------------------------------------
+      # 1. FICHIERS SENSIBLES
+      # --------------------------------------------------------
+
+      - name: Check sensitive files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Checking sensitive tracked files..."
+
+          # Bloque .env et les variantes (.env.local, .env.production, etc.).
+          # Seul .env.example est autorisé comme fichier modèle.
+          if git ls-files |
+            grep -Ei '(^|/)\.env($|\.)' |
+            grep -Eiv '(^|/)\.env\.example$' >/dev/null; then
+            echo "::error::A sensitive .env file is tracked by Git."
+            exit 1
+          fi
+
+          # Bloque les fichiers susceptibles de contenir des sauvegardes
+          # ou des exports de bases de données.
+          if git ls-files |
+            grep -Ei '\.(sql|sqlite|sqlite3|dump|bak|backup)$' >/dev/null; then
+            echo "::error::A database dump or backup file is tracked by Git."
+            exit 1
+          fi
+
+          # Bloque les conteneurs de certificats et clés privées courants.
+          if git ls-files |
+            grep -Ei '\.(pem|p12|pfx)$' >/dev/null; then
+            echo "::error::A potentially sensitive certificate or key file is tracked by Git."
+            exit 1
+          fi
+
+          echo "Sensitive file check passed."
+
+      # --------------------------------------------------------
+      # 2. SECRETS DANS LES FICHIERS ACTUELS
+      # --------------------------------------------------------
+
+      - name: Scan secrets in current files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Scanning current tracked files..."
+
+          # Les motifs sont passés avec -e pour que le motif PRIVATE KEY,
+          # qui commence par des tirets, ne soit pas interprété comme une option.
+          #
+          # -I ignore les fichiers binaires.
+          # -l affiche seulement les noms de fichiers.
+          # La redirection vers /dev/null évite d'afficher les chemins
+          # et surtout les lignes qui pourraient contenir une vraie clé.
+          SECRET_PATTERN='-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|sk-(or-v1-|proj-|live-)[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|Authorization[[:space:]]*:[[:space:]]*Bearer[[:space:]]+[A-Za-z0-9._~+/-]{16,}'
+
+          if git grep -I -l -E -e "$SECRET_PATTERN" HEAD -- . >/dev/null; then
+            echo "::error::A potential API key, token or private key was detected. The matching content was suppressed."
+            exit 1
+          fi
+
+          # Recherche des identifiants codés en dur.
+          # Couvre les affectations =, :, ainsi que => (tableaux PHP).
+          # Cette règle est volontairement distincte des motifs de clés connues.
+          CREDENTIAL_PATTERN='(password|passwd|secret|api[_-]?key|openrouter[_-]?api[_-]?key|access[_-]?token|client[_-]?secret|private[_-]?key)[[:space:]]*(=>|=|:)[[:space:]]*[^[:space:]#]{12,}'
+
+          # .env.example est exclu de cette règle générique car il peut
+          # contenir des valeurs d'exemple. Il reste contrôlé par les motifs
+          # de clés connues ci-dessus : aucune vraie clé ne doit y figurer.
+          if git grep -I -l -i -E -e "$CREDENTIAL_PATTERN" \
+            HEAD -- . ':!.env.example' >/dev/null; then
+            echo "::error::A potential hardcoded credential was detected. The matching content was suppressed."
+            exit 1
+          fi
+
+          # Recherche les identifiants dans les URL de bases de données.
+          DATABASE_PATTERN='(mysql|postgres|postgresql|mongodb(\+srv)?)://[^:/[:space:]]+:[^@/[:space:]]+@'
+
+          if git grep -I -l -i -E -e "$DATABASE_PATTERN" HEAD -- . >/dev/null; then
+            echo "::error::Potential database credentials were detected. The matching content was suppressed."
+            exit 1
+          fi
+
+          echo "Current-file secret scan passed."
+
+      # --------------------------------------------------------
+      # 3. SECRETS DANS L'HISTORIQUE GIT
+      # --------------------------------------------------------
+
+      - name: Scan Git history for secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Scanning accessible Git history..."
+
+          # Recherche uniquement les lignes ajoutées dans les patches.
+          # grep écrit vers /dev/null : aucune ligne contenant un secret
+          # ne sera affichée dans les logs.
+          HISTORY_PATTERN='^\+.*(sk-or-v1-|sk-proj-|sk-live-|sk_live_|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_|xox[baprs]-|-----BEGIN .*PRIVATE KEY-----|Authorization[[:space:]]*:[[:space:]]*Bearer[[:space:]]+|(password|passwd|secret|api[_-]?key|openrouter[_-]?api[_-]?key|access[_-]?token|client[_-]?secret|private[_-]?key)[[:space:]]*(=>|=|:)[[:space:]]*[^[:space:]#]{12,}|(mysql|postgres|postgresql|mongodb(\+srv)?)://[^:/[:space:]]+:[^@/[:space:]]+@)'
+
+          if git log --all -p --no-ext-diff --unified=0 -- . |
+            grep -E -e "$HISTORY_PATTERN" >/dev/null; then
+            echo "::error::A potential secret was detected in accessible Git history. Matching content was suppressed."
+            exit 1
+          fi
+
+          echo "Git history secret scan passed."
+
+      # --------------------------------------------------------
+      # 4. DONNÉES PERSONNELLES : AVERTISSEMENT NON BLOQUANT
+      # --------------------------------------------------------
+
+      - name: Check personal data in data files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Checking personal data in data files..."
+
+          # Les e-mails sont signalés pour examen humain.
+          # -l et /dev/null évitent d'afficher les adresses trouvées.
+          EMAIL_PATTERN='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+
+          if git grep -I -l -E -e "$EMAIL_PATTERN" HEAD -- \
+            '*.csv' '*.sql' '*.json' '*.xml' '*.txt' >/dev/null; then
+            echo "::warning::Email addresses were found in data files. Review whether they are fictitious or authorized."
+          fi
+
+          # Détection indicative de numéros de téléphone.
+          # Cette expression peut produire des faux positifs.
+          PHONE_PATTERN='(\+?[0-9][0-9 ()./-]{7,}[0-9])'
+
+          if git grep -I -l -E -e "$PHONE_PATTERN" HEAD -- \
+            '*.csv' '*.sql' '*.json' '*.xml' '*.txt' >/dev/null; then
+            echo "::warning::Possible phone numbers were found in data files. Review them manually."
+          fi
+
+          echo "Personal data review completed."
