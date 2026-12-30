@@ -16,4 +16,4 @@ Route::middleware(['auth'])->group(function () {
         ->name('chat.messages.send');
 });
 
-require __DIR__ . '/settings.php';
+require __DIR__.'/settings.php';

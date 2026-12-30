@@ -1,7 +1,7 @@
 <?php
 
 test('markdown sanitizer has restrictive DOMPurify settings', function () {
-    $source = file_get_contents(dirname(__DIR__, 2) . '/resources/js/lib/markdown.ts');
+    $source = file_get_contents(dirname(__DIR__, 2).'/resources/js/lib/markdown.ts');
 
     expect($source)
         ->toContain('DOMPurify.sanitize')
