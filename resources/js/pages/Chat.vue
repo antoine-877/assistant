@@ -1,0 +1,415 @@
+<script setup>
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { useStream } from '@laravel/stream-vue';
+import { renderSafeMarkdown } from '@/lib/markdown';
+
+const props = defineProps({
+    conversations: { type: Array, default: () => [] },
+    conversation: { type: Object, default: null },
+    messages: { type: Array, default: () => [] },
+});
+
+const question = ref('');
+const localMessages = ref(props.messages.map((message) => ({ ...message })));
+const streamingContent = ref('');
+const errorMessage = ref('');
+const sidebarOpen = ref(false);
+const conversationScroll = ref(null);
+const startedConversationId = ref(props.conversation?.id ?? null);
+
+const streamUrl = computed(() =>
+    props.conversation?.id
+        ? `/chat/conversations/${props.conversation.id}/messages`
+        : '/chat/messages',
+);
+
+const {
+    data: streamData,
+    isFetching,
+    isStreaming,
+    send,
+    clearData,
+} = useStream(streamUrl, {
+    onResponse: (response) => {
+        const conversationId = response.headers.get('X-Conversation-Id');
+        if (conversationId) {
+            startedConversationId.value = Number(conversationId);
+        }
+    },
+    onError: (error) => {
+        errorMessage.value = error.message || 'Impossible de joindre Yoru.';
+    },
+    onFinish: () => {
+        if (
+            streamData.value &&
+            !streamData.value.includes('__STREAM_ERROR__')
+        ) {
+            const content = streamData.value;
+            localMessages.value.push({
+                id: `assistant-${Date.now()}`,
+                role: 'assistant',
+                content,
+            });
+            streamingContent.value = '';
+            clearData();
+
+            if (!props.conversation) {
+                nextTick(() => {
+                    if (startedConversationId.value) {
+                        router.visit(
+                            `/chat/conversations/${startedConversationId.value}`,
+                        );
+                    }
+                });
+            }
+        } else {
+            errorMessage.value = 'Yoru n’a pas pu terminer sa réponse.';
+            streamingContent.value = '';
+            clearData();
+        }
+    },
+});
+
+const generating = computed(() => isFetching.value || isStreaming.value);
+
+watch(streamData, (value) => {
+    if (value.includes('__STREAM_ERROR__')) {
+        streamingContent.value = '';
+        return;
+    }
+
+    streamingContent.value = value;
+    scrollToBottom();
+});
+
+watch(
+    () => props.messages,
+    (messages) => {
+        localMessages.value = messages.map((message) => ({ ...message }));
+    },
+);
+
+async function scrollToBottom() {
+    await nextTick();
+    if (conversationScroll.value) {
+        conversationScroll.value.scrollTop =
+            conversationScroll.value.scrollHeight;
+    }
+}
+
+function submitQuestion() {
+    const text = question.value.trim();
+
+    if (!text || generating.value || text.length > 4000) {
+        if (text.length > 4000) {
+            errorMessage.value =
+                'La question ne peut pas dépasser 4000 caractères.';
+        }
+        return;
+    }
+
+    errorMessage.value = '';
+    localMessages.value.push({
+        id: `user-${Date.now()}`,
+        role: 'user',
+        content: text,
+    });
+    streamingContent.value = '';
+    clearData();
+    question.value = '';
+    send({ question: text });
+    scrollToBottom();
+}
+
+function safeMessage(content) {
+    return renderSafeMarkdown(content);
+}
+
+onMounted(scrollToBottom);
+</script>
+
+<template>
+    <Head title="Assistant" />
+
+    <div
+        class="flex h-dvh overflow-hidden bg-[#07080F] text-[#F4F6FF] antialiased selection:bg-[#9B7EDE]/30"
+    >
+        <button
+            v-if="sidebarOpen"
+            type="button"
+            class="fixed inset-0 z-30 bg-[#07080F]/75 lg:hidden"
+            aria-label="Fermer le menu"
+            @click="sidebarOpen = false"
+        />
+
+        <aside
+            :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
+            class="fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-[#2A1F42] bg-[#111629] transition-transform duration-200 lg:static lg:translate-x-0"
+        >
+            <div
+                class="flex h-16 items-center justify-between border-b border-[#2A1F42] px-5"
+            >
+                <Link href="/chat" class="flex items-center gap-3">
+                    <svg
+                        class="h-7 w-7 text-[#9B7EDE]"
+                        viewBox="0 0 40 40"
+                        fill="none"
+                        aria-hidden="true"
+                    >
+                        <circle
+                            cx="20"
+                            cy="20"
+                            r="18"
+                            stroke="currentColor"
+                            stroke-width="1.2"
+                            stroke-opacity="0.4"
+                        />
+                        <path
+                            d="M25.5 9.5C20.2 10.6 16.2 15.3 16.2 21C16.2 26.7 20.2 31.4 25.5 32.5C20.8 33.8 15.6 32.3 12.2 28.5C8.8 24.7 8.2 19 10.7 14.5C13.2 10 18.4 7.8 23.4 8.9C24.1 9.1 24.8 9.3 25.5 9.5Z"
+                            fill="currentColor"
+                        />
+                        <path
+                            d="M27.5 14L28.4 16.6L31 17.5L28.4 18.4L27.5 21L26.6 18.4L24 17.5L26.6 16.6L27.5 14Z"
+                            fill="#F4F6FF"
+                        />
+                    </svg>
+                    <span
+                        class="text-base font-semibold tracking-wider uppercase"
+                        >Yoru</span
+                    >
+                </Link>
+                <button
+                    type="button"
+                    class="rounded-lg p-1.5 text-white/70 hover:bg-[#2A1F42] lg:hidden"
+                    aria-label="Fermer le menu"
+                    @click="sidebarOpen = false"
+                >
+                    ×
+                </button>
+            </div>
+
+            <div class="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+                <nav>
+                    <Link
+                        href="/chat"
+                        class="flex items-center gap-3 rounded-xl border border-[#9B7EDE]/50 bg-[#2A1F42] px-3 py-2.5 text-sm font-semibold"
+                    >
+                        <span class="text-[#9B7EDE]">✦</span>
+                        <span>Assistant</span>
+                    </Link>
+                </nav>
+
+                <div>
+                    <div
+                        class="px-3 pb-2 text-[11px] font-semibold tracking-wider text-[#9B7EDE]/80 uppercase"
+                    >
+                        Conversations récentes
+                    </div>
+                    <div class="space-y-1 text-sm">
+                        <Link
+                            v-for="item in conversations"
+                            :key="item.id"
+                            :href="`/chat/conversations/${item.id}`"
+                            :class="
+                                conversation?.id === item.id
+                                    ? 'bg-[#2A1F42]/70 text-[#F4F6FF]'
+                                    : 'text-[#F4F6FF]/65 hover:bg-[#2A1F42]/45 hover:text-[#F4F6FF]'
+                            "
+                            class="block truncate rounded-lg px-3 py-2"
+                        >
+                            {{ item.title }}
+                        </Link>
+                        <p
+                            v-if="conversations.length === 0"
+                            class="px-3 py-2 text-xs text-[#F4F6FF]/45"
+                        >
+                            Tes prochaines discussions apparaîtront ici.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div
+                class="border-t border-[#2A1F42] p-4 text-xs text-[#F4F6FF]/70"
+            >
+                Yoru · Assistant actif
+            </div>
+        </aside>
+
+        <div class="flex min-w-0 flex-1 flex-col bg-[#07080F]">
+            <header
+                class="flex h-16 shrink-0 items-center gap-3 border-b border-[#2A1F42] bg-[#07080F]/90 px-4 backdrop-blur sm:px-6"
+            >
+                <button
+                    type="button"
+                    class="-ml-2 rounded-lg p-2 hover:bg-[#111629] lg:hidden"
+                    aria-label="Ouvrir le menu"
+                    @click="sidebarOpen = true"
+                >
+                    ☰
+                </button>
+                <div class="min-w-0">
+                    <h1 class="truncate text-sm font-semibold">
+                        {{ conversation?.title || 'Nouvelle conversation' }}
+                    </h1>
+                    <p class="text-[11px] text-[#9B7EDE]">
+                        Yoru est prête à t’aider
+                    </p>
+                </div>
+            </header>
+
+            <main
+                ref="conversationScroll"
+                class="flex-1 overflow-y-auto px-4 py-6 sm:px-8"
+            >
+                <div
+                    class="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end gap-5"
+                >
+                    <div
+                        v-if="localMessages.length === 0 && !generating"
+                        class="mx-auto my-auto max-w-md text-center"
+                    >
+                        <div
+                            class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-[#9B7EDE]/40 bg-[#111629] text-2xl text-[#9B7EDE]"
+                        >
+                            ✦
+                        </div>
+                        <h2 class="text-xl font-semibold">
+                            Que veux-tu découvrir ?
+                        </h2>
+                        <p class="mt-2 text-sm text-[#F4F6FF]/55">
+                            Pose une question ou demande à Yoru de retrouver une
+                            information.
+                        </p>
+                    </div>
+
+                    <article
+                        v-for="message in localMessages"
+                        :key="message.id"
+                        :class="
+                            message.role === 'user'
+                                ? 'ml-auto max-w-[82%] rounded-2xl rounded-br-md bg-[#2A1F42] px-4 py-3'
+                                : 'mr-auto max-w-[88%] border-b border-[#2A1F42]/50 pb-4'
+                        "
+                        class="text-sm leading-7"
+                    >
+                        <p
+                            v-if="message.role === 'user'"
+                            class="whitespace-pre-wrap"
+                        >
+                            {{ message.content }}
+                        </p>
+                        <div
+                            v-else
+                            class="markdown-content"
+                            v-html="safeMessage(message.content)"
+                        />
+                    </article>
+
+                    <article
+                        v-if="streamingContent"
+                        class="mr-auto max-w-[88%] border-b border-[#2A1F42]/50 pb-4 text-sm leading-7"
+                    >
+                        <div
+                            class="markdown-content"
+                            v-html="safeMessage(streamingContent)"
+                        />
+                    </article>
+
+                    <p
+                        v-if="generating && !streamingContent"
+                        class="mr-auto text-xs text-[#9B7EDE]"
+                    >
+                        Yoru réfléchit…
+                    </p>
+                    <p
+                        v-if="errorMessage"
+                        class="rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200"
+                    >
+                        {{ errorMessage }}
+                    </p>
+                </div>
+            </main>
+
+            <footer
+                class="shrink-0 border-t border-[#2A1F42] bg-[#07080F] px-4 py-4 sm:px-6"
+            >
+                <form
+                    class="mx-auto max-w-3xl"
+                    @submit.prevent="submitQuestion"
+                >
+                    <div
+                        class="flex items-end gap-2 rounded-2xl border border-[#2A1F42] bg-[#111629] p-2 focus-within:border-[#9B7EDE]/70"
+                    >
+                        <textarea
+                            v-model="question"
+                            rows="1"
+                            maxlength="4000"
+                            :disabled="generating"
+                            placeholder="Écris à Yoru…"
+                            class="max-h-32 min-h-11 flex-1 resize-none bg-transparent px-3 py-2 text-sm outline-none placeholder:text-[#F4F6FF]/35 disabled:opacity-60"
+                            @keydown.enter.exact.prevent="submitQuestion"
+                        />
+                        <button
+                            type="submit"
+                            :disabled="generating || !question.trim()"
+                            class="mb-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F4F6FF] text-[#07080F] disabled:cursor-not-allowed disabled:opacity-40"
+                            aria-label="Envoyer"
+                        >
+                            ↑
+                        </button>
+                    </div>
+                </form>
+            </footer>
+        </div>
+    </div>
+</template>
+
+<style>
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3 {
+    margin-top: 0.75rem;
+    margin-bottom: 0.35rem;
+    font-weight: 700;
+}
+.markdown-content p {
+    margin: 0.35rem 0;
+}
+.markdown-content ul,
+.markdown-content ol {
+    margin: 0.35rem 0;
+    padding-left: 1.25rem;
+}
+.markdown-content ul {
+    list-style: disc;
+}
+.markdown-content ol {
+    list-style: decimal;
+}
+.markdown-content pre {
+    overflow-x: auto;
+    border: 1px solid #2a1f42;
+    border-radius: 0.75rem;
+    background: #111629;
+    padding: 0.75rem;
+}
+.markdown-content code {
+    font-family: ui-monospace, monospace;
+}
+.markdown-content table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.5rem 0;
+}
+.markdown-content th,
+.markdown-content td {
+    border: 1px solid #2a1f42;
+    padding: 0.35rem 0.5rem;
+}
+.markdown-content a {
+    color: #9b7ede;
+    text-decoration: underline;
+}
+</style>
