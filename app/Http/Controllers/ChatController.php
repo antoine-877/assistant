@@ -21,7 +21,7 @@ class ChatController extends Controller
         $conversations = $request->user()->conversations()
             ->latest()
             ->get(['id', 'title'])
-            ->map(fn(Conversation $conversation): array => [
+            ->map(fn (Conversation $conversation): array => [
                 'id' => $conversation->id,
                 'title' => $conversation->title,
             ]);
@@ -40,14 +40,14 @@ class ChatController extends Controller
         $conversations = $request->user()->conversations()
             ->latest()
             ->get(['id', 'title'])
-            ->map(fn(Conversation $item): array => [
+            ->map(fn (Conversation $item): array => [
                 'id' => $item->id,
                 'title' => $item->title,
             ]);
 
         $messages = $conversation->messages()
             ->get(['id', 'role', 'content', 'created_at'])
-            ->map(fn($message): array => [
+            ->map(fn ($message): array => [
                 'id' => $message->id,
                 'role' => $message->role,
                 'content' => $message->content,

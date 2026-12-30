@@ -5,6 +5,7 @@ Ces règles viennent du cours. Elles passent avant les autres consignes de ce fi
 ## Le produit
 
 <!-- À remplir par l'étudiant : le nom, puis les quatre lignes de la section 1 du rapport. -->
+
 - Nom du produit : Yoru
 - Pour qui : Les étudiants et les personnes curieuses qui souhaitent organiser leurs connaissances et mieux apprendre.
 - Ses données : Des notes, des résumés de cours, des tâches et des rappels.
