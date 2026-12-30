@@ -1,19 +1,19 @@
 # Partie 1 · L'analyse
 
-## 	Le produit en quatre lignes
+## Le produit en quatre lignes
 
 - **Pour qui** Les étudiants et les personnes curieuses qui souhaitent organiser leurs connaissances et mieux apprendre.
 - **Ses données** Des notes, des résumés de cours, des tâches et des rappels.
 - **Ce qu'on lui dit** « Retrouve mes notes sur JavaScript et ajoute un rappel pour réviser demain à 10 h. »
 - **Sa personnalité** Une renarde mythologique à neuf queues, passionnée par l’apprentissage et la transmission du savoir. Calme, bienveillante et généreuse, elle possède un humour légèrement sarcastique et taquin, avec un côté tsundere. Elle aide son utilisateur avec patience et plaisir, même si elle ne l’avoue pas toujours.
 
-## 	L'utilisateur type
+## L'utilisateur type
 
 Antoine Mertens, 25 ans, est un étudiant curieux qui a souvent de nouvelles idées. Il a du mal à rester concentré sur une seule tâche et oublie parfois des dates importantes, des choses à faire ou des idées qu’il voulait approfondir.
 
 Il ouvre Yoru lorsqu’il souhaite noter une idée, retrouver une information ou organiser sa journée. Il recherche une aide patiente et agréable pour mieux apprendre et garder ses connaissances organisées.
 
-## 	Ce qui le distingue
+## Ce qui le distingue
 
 | Produit | Ce qu'il fait bien | Ce qui manque à votre utilisateur type |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Il ouvre Yoru lorsqu’il souhaite noter une idée, retrouver une information ou
 
 Contrairement à Obsidian et à Capacities, Yoru mise sur une bibliothécaire mythologique qui retient les informations de l’utilisateur, les relie entre elles et l’aide à organiser ses idées, ses tâches et ses rappels avec une personnalité bienveillante et légèrement taquine.
 
-## 	Les fonctionnalités
+## Les fonctionnalités
 
 | L'utilisateur peut… | Exigence ou fonctionnalité supplémentaire |
 | --- | --- |
@@ -35,7 +35,7 @@ Contrairement à Obsidian et à Capacities, Yoru mise sur une bibliothécaire my
 | L’utilisateur peut consulter ses anciennes conversations et personnaliser les instructions de Yoru.<br> |  |
 | L’utilisateur peux copier une partie de code ou du texte directement dans l’app | L’utilisateur peut copier facilement les passages de texte ou de code proposés par Yoru.<br> |
 
-## 	Une conversation typique
+## Une conversation typique
 
 Utilisateur — Yoru, retrouve mes notes sur JavaScript. J’ai encore oublié où je les ai mises.
 
@@ -49,7 +49,7 @@ Utilisateur — Merci.
 
 Yoru — Hm, ne prends pas trop l’habitude de me le dire… Tu veux que je t’explique aussi les paramètres ? Je peux prendre un peu de temps pour toi.
 
-## 	Les données et les actions de l'assistant
+## Les données et les actions de l'assistant
 
 ### Ce qu'il range
 
