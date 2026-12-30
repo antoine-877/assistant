@@ -3,7 +3,6 @@
 use Laravel\Fortify\Features;
 
 return [
-
     /*
     |--------------------------------------------------------------------------
     | Fortify Guard
@@ -74,6 +73,11 @@ return [
     */
 
     'home' => '/dashboard',
+
+    'redirects' => [
+        'login' => '/chat',
+        'register' => '/chat',
+    ],
 
     /*
     |--------------------------------------------------------------------------
@@ -147,5 +151,4 @@ return [
         Features::resetPasswords(),
         Features::emailVerification(),
     ],
-
 ];

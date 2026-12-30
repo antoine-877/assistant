@@ -1,11 +1,19 @@
 <?php
 
+use App\Http\Controllers\ChatController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
+Route::redirect('apercu-chat', '/chat');
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+
+    Route::get('chat', [ChatController::class, 'index'])->name('chat.index');
+    Route::post('chat/messages', [ChatController::class, 'start'])->name('chat.start');
+    Route::get('chat/conversations/{conversation}', [ChatController::class, 'show'])->name('chat.show');
+    Route::post('chat/conversations/{conversation}/messages', [ChatController::class, 'send'])
+        ->name('chat.messages.send');
 });
 
-require __DIR__.'/settings.php';
+require __DIR__ . '/settings.php';
