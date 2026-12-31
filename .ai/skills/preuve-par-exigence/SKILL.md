@@ -9,18 +9,18 @@ description: Prouver chaque exigence de l'examen (O1 à O10) par un test Pest et
 
 ## Les exigences
 
-| N° | Ce que l'assistant fait | Le test qui le prouve |
-| --- | --- | --- |
-| O1 | Chacun s'inscrit et ne voit que ses conversations. | La conversation d'un autre répond 403, à la lecture comme à l'écriture. |
-| O2 | La réponse s'écrit en direct, mise en forme sans danger, puis elle est enregistrée. | Avec le faux fournisseur : la question et la réponse sont en base après l'appel. |
-| O3 | L'assistant se souvient de la conversation, a sa personnalité, accepte les instructions de l'utilisateur. | Le faux fournisseur reçoit les messages précédents et les instructions de l'utilisateur. |
-| O4 | On joint une image ou un PDF, privé, supprimé avec sa conversation. | Le fichier d'un autre répond 403. Un fichier de plus de 5 Mo est refusé. |
-| O5 | La vitrine est en ligne : accueil, cookies et confidentialité, mentions légales, chat au clavier. | Les trois pages publiques répondent 200 sans connexion. Le reste se vérifie en ligne, à la main. |
-| O6 | Deux tables au moins, montrées et modifiables dans des pages. | Les données d'un autre répondent 403. |
-| O7 | Quatre tools au moins : lire, ajouter, modifier, supprimer. Chaque appel se voit dans le chat. | Un test par tool. Un test prouve qu'un tool ne touche que les données de l'utilisateur connecté. |
-| O8 | Choix entre trois modèles au moins. La réflexion s'affiche à part, repliée. | Le modèle choisi est celui que le faux fournisseur reçoit. Un modèle hors liste est refusé. |
-| O9 | Chaque message et chaque conversation affichent leur coût en dollars. | Le coût enregistré vaut les jetons entrés et sortis multipliés par leurs prix. |
-| O10 | Quand l'appel au modèle échoue, l'écran le dit en français. | Le faux fournisseur lance une erreur : la page reçoit le message, pas une erreur 500. |
+| N°  | Ce que l'assistant fait                                                                                   | Le test qui le prouve                                                                            |
+| --- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| O1  | Chacun s'inscrit et ne voit que ses conversations.                                                        | La conversation d'un autre répond 403, à la lecture comme à l'écriture.                          |
+| O2  | La réponse s'écrit en direct, mise en forme sans danger, puis elle est enregistrée.                       | Avec le faux fournisseur : la question et la réponse sont en base après l'appel.                 |
+| O3  | L'assistant se souvient de la conversation, a sa personnalité, accepte les instructions de l'utilisateur. | Le faux fournisseur reçoit les messages précédents et les instructions de l'utilisateur.         |
+| O4  | On joint une image ou un PDF, privé, supprimé avec sa conversation.                                       | Le fichier d'un autre répond 403. Un fichier de plus de 5 Mo est refusé.                         |
+| O5  | La vitrine est en ligne : accueil, cookies et confidentialité, mentions légales, chat au clavier.         | Les trois pages publiques répondent 200 sans connexion. Le reste se vérifie en ligne, à la main. |
+| O6  | Deux tables au moins, montrées et modifiables dans des pages.                                             | Les données d'un autre répondent 403.                                                            |
+| O7  | Quatre tools au moins : lire, ajouter, modifier, supprimer. Chaque appel se voit dans le chat.            | Un test par tool. Un test prouve qu'un tool ne touche que les données de l'utilisateur connecté. |
+| O8  | Choix entre trois modèles au moins. La réflexion s'affiche à part, repliée.                               | Le modèle choisi est celui que le faux fournisseur reçoit. Un modèle hors liste est refusé.      |
+| O9  | Chaque message et chaque conversation affichent leur coût en dollars.                                     | Le coût enregistré vaut les jetons entrés et sortis multipliés par leurs prix.                   |
+| O10 | Quand l'appel au modèle échoue, l'écran le dit en français.                                               | Le faux fournisseur lance une erreur : la page reçoit le message, pas une erreur 500.            |
 
 ## Écrire un test
 
