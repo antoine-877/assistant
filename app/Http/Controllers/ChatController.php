@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Actions\StreamYoruResponse;
+use App\Http\Requests\DeleteConversationRequest;
 use App\Http\Requests\SendChatMessageRequest;
 use App\Models\Conversation;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -16,17 +18,31 @@ use Throwable;
 
 class ChatController extends Controller
 {
+    public function destroy(DeleteConversationRequest $request, Conversation $conversation): RedirectResponse
+    {
+        Gate::authorize('delete', $conversation);
+        $currentId = $request->validated('current_conversation_id');
+        $conversation->delete();
+
+        if ($currentId && $request->user()->conversations()->whereKey($currentId)->exists()) {
+            return to_route('chat.show', $currentId);
+        }
+
+        return to_route('chat.index');
+    }
+
     public function index(Request $request): Response
     {
         $conversations = $request->user()->conversations()
             ->latest()
             ->get(['id', 'title'])
-            ->map(fn(Conversation $conversation): array => [
+            ->map(fn (Conversation $conversation): array => [
                 'id' => $conversation->id,
                 'title' => $conversation->title,
             ]);
 
         return Inertia::render('Chat', [
+            'messageColor' => $request->user()->message_color ?? 'violet',
             'conversations' => $conversations,
             'conversation' => null,
             'messages' => [],
@@ -40,14 +56,14 @@ class ChatController extends Controller
         $conversations = $request->user()->conversations()
             ->latest()
             ->get(['id', 'title'])
-            ->map(fn(Conversation $item): array => [
+            ->map(fn (Conversation $item): array => [
                 'id' => $item->id,
                 'title' => $item->title,
             ]);
 
         $messages = $conversation->messages()
             ->get(['id', 'role', 'content', 'created_at'])
-            ->map(fn($message): array => [
+            ->map(fn ($message): array => [
                 'id' => $message->id,
                 'role' => $message->role,
                 'content' => $message->content,
@@ -55,6 +71,7 @@ class ChatController extends Controller
             ]);
 
         return Inertia::render('Chat', [
+            'messageColor' => $request->user()->message_color ?? 'violet',
             'conversations' => $conversations,
             'conversation' => [
                 'id' => $conversation->id,

@@ -25,10 +25,12 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'password'])]
+#[Fillable(['name', 'email', 'password', 'assistant_instructions', 'nickname', 'message_color'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
+    public const MESSAGE_COLORS = ['violet', 'blue', 'green', 'amber'];
+
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 

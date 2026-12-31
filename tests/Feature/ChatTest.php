@@ -10,7 +10,7 @@ test('an authenticated user can access the chat', function () {
     $this->actingAs($user)
         ->get(route('chat.index'))
         ->assertOk()
-        ->assertInertia(fn($page) => $page
+        ->assertInertia(fn ($page) => $page
             ->component('Chat')
             ->has('conversations', 0)
             ->where('conversation', null));
