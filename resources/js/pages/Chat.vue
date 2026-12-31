@@ -1,13 +1,14 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { Form, Head, Link, router } from '@inertiajs/vue3';
-import { useStream } from '@laravel/stream-vue';
 import YoruHeader from '@/components/YoruHeader.vue';
 import { destroy, show } from '@/routes/chat';
 import { renderSafeMarkdown } from '@/lib/markdown';
 import { messageBubbleStyle } from '@/lib/messageColors';
 
 const props = defineProps({
+    models: { type: Object, default: () => ({}) },
+    defaultModel: { type: String, default: 'openai/gpt-6-luna' },
     messageColor: { type: String, default: 'violet' },
     conversations: { type: Array, default: () => [] },
     conversation: { type: Object, default: null },
@@ -17,8 +18,11 @@ const props = defineProps({
 const bubbleStyle = computed(() => messageBubbleStyle(props.messageColor));
 
 const question = ref('');
+const selectedModel = ref(props.defaultModel);
 const localMessages = ref(props.messages.map((message) => ({ ...message })));
 const streamingContent = ref('');
+const streamingReasoning = ref('');
+const generating = ref(false);
 const errorMessage = ref('');
 const sidebarOpen = ref(false);
 const conversationScroll = ref(null);
@@ -40,64 +44,68 @@ const streamUrl = computed(() =>
         : '/chat/messages',
 );
 
-const {
-    data: streamData,
-    isFetching,
-    isStreaming,
-    send,
-    clearData,
-} = useStream(streamUrl, {
-    onResponse: (response) => {
-        const conversationId = response.headers.get('X-Conversation-Id');
-        if (conversationId) {
-            startedConversationId.value = Number(conversationId);
-        }
-    },
-    onError: (error) => {
-        errorMessage.value = error.message || 'Impossible de joindre Yoru.';
-    },
-    onFinish: () => {
-        if (
-            streamData.value &&
-            !streamData.value.includes('__STREAM_ERROR__')
-        ) {
-            const content = streamData.value;
-            localMessages.value.push({
-                id: `assistant-${Date.now()}`,
-                role: 'assistant',
-                content,
-            });
-            streamingContent.value = '';
-            clearData();
+async function receiveResponse(text, model) {
+    const csrfCookie = document.cookie
+        .split('; ')
+        .find((cookie) => cookie.startsWith('XSRF-TOKEN='));
+    const response = await fetch(streamUrl.value, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-XSRF-TOKEN': csrfCookie
+                ? decodeURIComponent(csrfCookie.slice(11))
+                : '',
+        },
+        body: JSON.stringify({ question: text, model }),
+    });
 
-            if (!props.conversation) {
-                nextTick(() => {
-                    if (startedConversationId.value) {
-                        router.visit(
-                            `/chat/conversations/${startedConversationId.value}`,
-                        );
-                    }
-                });
-            }
-        } else {
-            errorMessage.value = 'Yoru n’a pas pu terminer sa réponse.';
-            streamingContent.value = '';
-            clearData();
-        }
-    },
-});
-
-const generating = computed(() => isFetching.value || isStreaming.value);
-
-watch(streamData, (value) => {
-    if (value.includes('__STREAM_ERROR__')) {
-        streamingContent.value = '';
-        return;
+    if (!response.ok || !response.body) {
+        throw new Error('Impossible d’envoyer la question à Yoru.');
     }
 
-    streamingContent.value = value;
-    scrollToBottom();
-});
+    const conversationId = response.headers.get('X-Conversation-Id');
+    if (conversationId) {
+        startedConversationId.value = Number(conversationId);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let completed = false;
+
+    while (true) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value, { stream: !done });
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop();
+
+        for (const frame of frames) {
+            if (!frame.startsWith('data: ')) {
+                continue;
+            }
+            const event = JSON.parse(frame.slice(6));
+            if (event.type === 'text') {
+                streamingContent.value += event.delta;
+            } else if (event.type === 'reasoning') {
+                streamingReasoning.value += event.delta;
+            } else if (event.type === 'done') {
+                completed = true;
+            } else if (event.type === 'error') {
+                throw new Error('Yoru n’a pas pu terminer sa réponse.');
+            }
+            scrollToBottom();
+        }
+        if (done) {
+            break;
+        }
+    }
+
+    if (!completed) {
+        throw new Error('Yoru n’a pas pu terminer sa réponse.');
+    }
+}
 
 watch(
     () => props.messages,
@@ -114,7 +122,7 @@ async function scrollToBottom() {
     }
 }
 
-function submitQuestion() {
+async function submitQuestion() {
     const text = question.value.trim();
 
     if (!text || generating.value || text.length > 4000) {
@@ -132,10 +140,30 @@ function submitQuestion() {
         content: text,
     });
     streamingContent.value = '';
-    clearData();
+    streamingReasoning.value = '';
     question.value = '';
-    send({ question: text });
+    const model = selectedModel.value;
+    generating.value = true;
     scrollToBottom();
+    try {
+        await receiveResponse(text, model);
+        localMessages.value.push({
+            id: `assistant-${Date.now()}`,
+            role: 'assistant',
+            content: streamingContent.value,
+            reasoning: streamingReasoning.value,
+            model,
+        });
+        if (!props.conversation && startedConversationId.value) {
+            router.visit(`/chat/conversations/${startedConversationId.value}`);
+        }
+    } catch (error) {
+        errorMessage.value = error.message || 'Impossible de joindre Yoru.';
+    } finally {
+        generating.value = false;
+        streamingContent.value = '';
+        streamingReasoning.value = '';
+    }
 }
 
 function safeMessage(content) {
@@ -251,7 +279,7 @@ onMounted(scrollToBottom);
 
             <div class="flex min-w-0 flex-1 flex-col bg-[#07080F]">
                 <header
-                    class="flex h-16 shrink-0 items-center gap-3 border-b border-[#2A1F42] bg-[#07080F]/90 px-4 backdrop-blur sm:px-6"
+                    class="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[#2A1F42] bg-[#07080F]/90 px-4 backdrop-blur sm:px-6"
                 >
                     <div class="min-w-0">
                         <h1 class="truncate text-sm font-semibold">
@@ -260,6 +288,25 @@ onMounted(scrollToBottom);
                         <p class="text-[11px] text-[#9B7EDE]">
                             Yoru est prête à t’aider
                         </p>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2">
+                        <label for="model-select" class="text-xs text-[#9B7EDE]"
+                            >Modèle</label
+                        >
+                        <select
+                            id="model-select"
+                            v-model="selectedModel"
+                            :disabled="generating"
+                            class="rounded-lg border border-[#2A1F42] bg-[#111629] px-2 py-2 text-xs"
+                        >
+                            <option
+                                v-for="(name, id) in models"
+                                :key="id"
+                                :value="id"
+                            >
+                                {{ name }}
+                            </option>
+                        </select>
                     </div>
                 </header>
 
@@ -309,17 +356,44 @@ onMounted(scrollToBottom);
                             >
                                 {{ message.content }}
                             </p>
-                            <div
-                                v-else
-                                class="markdown-content"
-                                v-html="safeMessage(message.content)"
-                            />
+                            <template v-else>
+                                <details
+                                    v-if="message.reasoning"
+                                    class="mb-3 rounded-xl border border-[#2A1F42] bg-[#111629] p-3"
+                                >
+                                    <summary
+                                        class="cursor-pointer text-xs font-semibold text-[#9B7EDE]"
+                                    >
+                                        Réflexion
+                                    </summary>
+                                    <p class="mt-2 text-xs whitespace-pre-wrap">
+                                        {{ message.reasoning }}
+                                    </p>
+                                </details>
+                                <div
+                                    class="markdown-content"
+                                    v-html="safeMessage(message.content)"
+                                />
+                            </template>
                         </article>
 
                         <article
-                            v-if="streamingContent"
+                            v-if="streamingContent || streamingReasoning"
                             class="mr-auto max-w-[88%] border-b border-[#2A1F42]/50 pb-4 text-sm leading-7"
                         >
+                            <details
+                                v-if="streamingReasoning"
+                                class="mb-3 rounded-xl border border-[#2A1F42] bg-[#111629] p-3"
+                            >
+                                <summary
+                                    class="cursor-pointer text-xs font-semibold text-[#9B7EDE]"
+                                >
+                                    Réflexion
+                                </summary>
+                                <p class="mt-2 text-xs whitespace-pre-wrap">
+                                    {{ streamingReasoning }}
+                                </p>
+                            </details>
                             <div
                                 class="markdown-content"
                                 v-html="safeMessage(streamingContent)"

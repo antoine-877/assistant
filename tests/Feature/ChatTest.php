@@ -88,3 +88,38 @@ test('a user cannot send a message to another users conversation', function () {
 
     expect($conversation->messages()->count())->toBe(0);
 });
+
+test('a user can send ten questions per minute to a conversation', function () {
+    Yoru::fake(array_fill(0, 12, 'Réponse.'))->preventStrayPrompts();
+    $user = User::factory()->create();
+    $conversation = Conversation::create([
+        'user_id' => $user->id,
+        'title' => 'Limite',
+    ]);
+    $otherUser = User::factory()->create();
+    $otherConversation = Conversation::create([
+        'user_id' => $otherUser->id,
+        'title' => 'Autre limite',
+    ]);
+
+    $this->actingAs($user);
+
+    foreach (range(1, 10) as $questionNumber) {
+        $this->post(route('chat.messages.send', $conversation), [
+            'question' => "Question {$questionNumber}",
+        ])->assertOk()->streamedContent();
+    }
+
+    $this->post(route('chat.messages.send', $conversation), [
+        'question' => 'Question 11',
+    ])
+        ->assertTooManyRequests()
+        ->assertSee('Vous avez envoyé trop de questions. Réessayez dans une minute.');
+
+    $this->actingAs($otherUser)
+        ->post(route('chat.messages.send', $otherConversation), [
+            'question' => 'Première question',
+        ])
+        ->assertOk()
+        ->streamedContent();
+});

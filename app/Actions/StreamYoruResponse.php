@@ -21,8 +21,9 @@ class StreamYoruResponse
             ->all());
     }
 
-    public function __invoke(Conversation $conversation, string $question): StreamableAgentResponse
+    public function __invoke(Conversation $conversation, string $question, ?string $model = null): StreamableAgentResponse
     {
+        $model ??= config('yoru.model');
         $history = $this->history($conversation);
 
         if ($conversation->messages()->count() === 0) {
@@ -41,11 +42,13 @@ class StreamYoruResponse
             $conversation->user->nickname ?? '',
         ))
             ->withMessages($history)
-            ->stream($question, provider: config('yoru.provider'), model: config('yoru.model'))
-            ->then(function (StreamedAgentResponse $response) use ($conversation): void {
+            ->stream($question, provider: config('yoru.provider'), model: $model)
+            ->then(function (StreamedAgentResponse $response) use ($conversation, $model): void {
                 $conversation->messages()->create([
                     'role' => 'assistant',
                     'content' => $response->text,
+                    'model' => $model,
+                    'reasoning' => $response->reasoning !== '' ? $response->reasoning : null,
                 ]);
             });
     }

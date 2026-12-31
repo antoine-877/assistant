@@ -14,6 +14,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('chat/conversations/{conversation}', [ChatController::class, 'show'])->name('chat.show');
     Route::delete('chat/conversations/{conversation}', [ChatController::class, 'destroy'])->name('chat.destroy');
     Route::post('chat/conversations/{conversation}/messages', [ChatController::class, 'send'])
+        ->middleware('throttle:model')
         ->name('chat.messages.send');
 });
 
