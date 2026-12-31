@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import AppLayout from '@/layouts/app/AppSidebarLayout.vue';
+import YoruHeader from '@/components/YoruHeader.vue';
+import { Toaster } from '@/components/ui/sonner';
 import type { BreadcrumbItem } from '@/types';
 
-const { breadcrumbs = [] } = defineProps<{
+defineProps<{
     breadcrumbs?: BreadcrumbItem[];
 }>();
 </script>
 
 <template>
-    <AppLayout :breadcrumbs="breadcrumbs">
+    <div class="min-h-dvh bg-background text-foreground">
+        <YoruHeader />
         <slot />
-    </AppLayout>
+        <Toaster />
+    </div>
 </template>

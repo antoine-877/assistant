@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Actions\StreamYoruResponse;
+use App\Http\Requests\DeleteConversationRequest;
 use App\Http\Requests\SendChatMessageRequest;
 use App\Models\Conversation;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -16,6 +18,19 @@ use Throwable;
 
 class ChatController extends Controller
 {
+    public function destroy(DeleteConversationRequest $request, Conversation $conversation): RedirectResponse
+    {
+        Gate::authorize('delete', $conversation);
+        $currentId = $request->validated('current_conversation_id');
+        $conversation->delete();
+
+        if ($currentId && $request->user()->conversations()->whereKey($currentId)->exists()) {
+            return to_route('chat.show', $currentId);
+        }
+
+        return to_route('chat.index');
+    }
+
     public function index(Request $request): Response
     {
         $conversations = $request->user()->conversations()
@@ -27,6 +42,7 @@ class ChatController extends Controller
             ]);
 
         return Inertia::render('Chat', [
+            'messageColor' => $request->user()->message_color ?? 'violet',
             'conversations' => $conversations,
             'conversation' => null,
             'messages' => [],
@@ -55,6 +71,7 @@ class ChatController extends Controller
             ]);
 
         return Inertia::render('Chat', [
+            'messageColor' => $request->user()->message_color ?? 'violet',
             'conversations' => $conversations,
             'conversation' => [
                 'id' => $conversation->id,

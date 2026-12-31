@@ -36,7 +36,10 @@ class StreamYoruResponse
             'content' => $question,
         ]);
 
-        return (new Yoru)
+        return (new Yoru(
+            $conversation->user->assistant_instructions ?? '',
+            $conversation->user->nickname ?? '',
+        ))
             ->withMessages($history)
             ->stream($question, provider: config('yoru.provider'), model: config('yoru.model'))
             ->then(function (StreamedAgentResponse $response) use ($conversation): void {

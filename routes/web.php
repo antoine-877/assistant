@@ -12,6 +12,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('chat', [ChatController::class, 'index'])->name('chat.index');
     Route::post('chat/messages', [ChatController::class, 'start'])->name('chat.start');
     Route::get('chat/conversations/{conversation}', [ChatController::class, 'show'])->name('chat.show');
+    Route::delete('chat/conversations/{conversation}', [ChatController::class, 'destroy'])->name('chat.destroy');
     Route::post('chat/conversations/{conversation}/messages', [ChatController::class, 'send'])
         ->name('chat.messages.send');
 });
