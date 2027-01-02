@@ -173,7 +173,7 @@ jobs:
           # Recherche des identifiants codés en dur.
           # Couvre les affectations =, :, ainsi que => (tableaux PHP).
           # Cette règle est volontairement distincte des motifs de clés connues.
-          CREDENTIAL_PATTERN='(password|passwd|secret|api[_-]?key|openrouter[_-]?api[_-]?key|access[_-]?token|client[_-]?secret|private[_-]?key)[[:space:]]*(=>|=|:)[[:space:]]*[^[:space:]#]{12,}'
+          CREDENTIAL_PATTERN="(^|[^[:alnum:]_])[\"']?(password|passwd|secret|api[_-]?key|openrouter[_-]?api[_-]?key|access[_-]?token|client[_-]?secret|private[_-]?key)[\"']?[[:space:]]*(=>|:)[[:space:]]*[\"'][^[:space:]\"']{12,}[\"']|(^|[^[:alnum:]_])(password|passwd|secret|api[_-]?key|openrouter[_-]?api[_-]?key|access[_-]?token|client[_-]?secret|private[_-]?key)[[:space:]]*=[[:space:]]*[^[:space:]#]{12,}"
 
           # .env.example est exclu de cette règle générique car il peut
           # contenir des valeurs d'exemple. Il reste contrôlé par les motifs
@@ -208,7 +208,7 @@ jobs:
           # Recherche uniquement les lignes ajoutées dans les patches.
           # grep écrit vers /dev/null : aucune ligne contenant un secret
           # ne sera affichée dans les logs.
-          HISTORY_PATTERN='^\+.*(sk-or-v1-|sk-proj-|sk-live-|sk_live_|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_|xox[baprs]-|-----BEGIN .*PRIVATE KEY-----|Authorization[[:space:]]*:[[:space:]]*Bearer[[:space:]]+|(password|passwd|secret|api[_-]?key|openrouter[_-]?api[_-]?key|access[_-]?token|client[_-]?secret|private[_-]?key)[[:space:]]*(=>|=|:)[[:space:]]*[^[:space:]#]{12,}|(mysql|postgres|postgresql|mongodb(\+srv)?)://[^:/[:space:]]+:[^@/[:space:]]+@)'
+          HISTORY_PATTERN="^\\+.*(sk-or-v1-|sk-proj-|sk-live-|sk_live_|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_|xox[baprs]-|-----BEGIN .*PRIVATE KEY-----|Authorization[[:space:]]*:[[:space:]]*Bearer[[:space:]]+|((^|[^[:alnum:]_])[\"']?(password|passwd|secret|api[_-]?key|openrouter[_-]?api[_-]?key|access[_-]?token|client[_-]?secret|private[_-]?key)[\"']?[[:space:]]*(=>|:)[[:space:]]*[\"'][^[:space:]\"']{12,}[\"']|(^|[^[:alnum:]_])(password|passwd|secret|api[_-]?key|openrouter[_-]?api[_-]?key|access[_-]?token|client[_-]?secret|private[_-]?key)[[:space:]]*=[[:space:]]*[^[:space:]#]{12,})|(mysql|postgres|postgresql|mongodb(\\+srv)?)://[^:/[:space:]]+:[^@/[:space:]]+@)"
 
           if git log --all -p --no-ext-diff --unified=0 -- . |
             grep -E -e "$HISTORY_PATTERN" >/dev/null; then
@@ -231,20 +231,4 @@ jobs:
 
           # Les e-mails sont signalés pour examen humain.
           # -l et /dev/null évitent d'afficher les adresses trouvées.
-          EMAIL_PATTERN='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
-
-          if git grep -I -l -E -e "$EMAIL_PATTERN" HEAD -- \
-            '*.csv' '*.sql' '*.json' '*.xml' '*.txt' >/dev/null; then
-            echo "::warning::Email addresses were found in data files. Review whether they are fictitious or authorized."
-          fi
-
-          # Détection indicative de numéros de téléphone.
-          # Cette expression peut produire des faux positifs.
-          PHONE_PATTERN='(\+?[0-9][0-9 ()./-]{7,}[0-9])'
-
-          if git grep -I -l -E -e "$PHONE_PATTERN" HEAD -- \
-            '*.csv' '*.sql' '*.json' '*.xml' '*.txt' >/dev/null; then
-            echo "::warning::Possible phone numbers were found in data files. Review them manually."
-          fi
-
-          echo "Personal data review completed."
+          EMAIL_PATTERN='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Zazl

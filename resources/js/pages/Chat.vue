@@ -27,6 +27,11 @@ const errorMessage = ref('');
 const sidebarOpen = ref(false);
 const conversationScroll = ref(null);
 const startedConversationId = ref(props.conversation?.id ?? null);
+const totalCost = ref(props.conversation?.total_cost ?? 0);
+
+function formatCost(cost) {
+    return `${Number(cost).toFixed(6)} $`;
+}
 
 function confirmDeletion(event) {
     if (
@@ -74,6 +79,7 @@ async function receiveResponse(text, model) {
     const decoder = new TextDecoder();
     let buffer = '';
     let completed = false;
+    let usage = null;
 
     while (true) {
         const { value, done } = await reader.read();
@@ -92,6 +98,7 @@ async function receiveResponse(text, model) {
                 streamingReasoning.value += event.delta;
             } else if (event.type === 'done') {
                 completed = true;
+                usage = event;
             } else if (event.type === 'error') {
                 throw new Error('Yoru n’a pas pu terminer sa réponse.');
             }
@@ -105,12 +112,21 @@ async function receiveResponse(text, model) {
     if (!completed) {
         throw new Error('Yoru n’a pas pu terminer sa réponse.');
     }
+
+    return usage;
 }
 
 watch(
     () => props.messages,
     (messages) => {
         localMessages.value = messages.map((message) => ({ ...message }));
+    },
+);
+
+watch(
+    () => props.conversation,
+    (conversation) => {
+        totalCost.value = conversation?.total_cost ?? 0;
     },
 );
 
@@ -146,13 +162,17 @@ async function submitQuestion() {
     generating.value = true;
     scrollToBottom();
     try {
-        await receiveResponse(text, model);
+        const usage = await receiveResponse(text, model);
+        totalCost.value = usage.total_cost;
         localMessages.value.push({
             id: `assistant-${Date.now()}`,
             role: 'assistant',
             content: streamingContent.value,
             reasoning: streamingReasoning.value,
-            model,
+            model: usage.model,
+            input_tokens: usage.input_tokens,
+            output_tokens: usage.output_tokens,
+            cost: usage.cost,
         });
         if (!props.conversation && startedConversationId.value) {
             router.visit(`/chat/conversations/${startedConversationId.value}`);
@@ -286,7 +306,7 @@ onMounted(scrollToBottom);
                             {{ conversation?.title || 'Nouvelle conversation' }}
                         </h1>
                         <p class="text-[11px] text-[#9B7EDE]">
-                            Yoru est prête à t’aider
+                            Coût total : {{ formatCost(totalCost) }}
                         </p>
                     </div>
                     <div class="flex shrink-0 items-center gap-2">
@@ -374,6 +394,18 @@ onMounted(scrollToBottom);
                                     class="markdown-content"
                                     v-html="safeMessage(message.content)"
                                 />
+                                <p
+                                    v-if="message.cost != null"
+                                    class="mt-2 text-xs text-[#9B7EDE]"
+                                >
+                                    {{ models[message.model] || message.model }}
+                                    · Entrée {{ message.input_tokens }} · Sortie
+                                    {{ message.output_tokens }} ·
+                                    {{ formatCost(message.cost) }}
+                                </p>
+                                <p v-else class="mt-2 text-xs text-[#9B7EDE]">
+                                    Coût indisponible
+                                </p>
                             </template>
                         </article>
 

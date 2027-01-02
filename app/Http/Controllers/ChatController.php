@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CalculateMessageCost;
 use App\Actions\StreamYoruResponse;
 use App\Http\Requests\DeleteConversationRequest;
 use App\Http\Requests\SendChatMessageRequest;
@@ -64,14 +65,19 @@ class ChatController extends Controller
                 'title' => $item->title,
             ]);
 
-        $messages = $conversation->messages()
-            ->get(['id', 'role', 'content', 'model', 'reasoning', 'created_at'])
+        $conversation->setRelation('messages', $conversation->messages()
+            ->get(['id', 'role', 'content', 'model', 'reasoning', 'input_tokens', 'output_tokens', 'cost', 'created_at']));
+
+        $messages = $conversation->messages
             ->map(fn ($message): array => [
                 'id' => $message->id,
                 'role' => $message->role,
                 'content' => $message->content,
                 'model' => $message->model,
                 'reasoning' => $message->reasoning,
+                'input_tokens' => $message->input_tokens,
+                'output_tokens' => $message->output_tokens,
+                'cost' => $message->cost,
                 'created_at' => $message->created_at?->toISOString(),
             ]);
 
@@ -83,6 +89,7 @@ class ChatController extends Controller
             'conversation' => [
                 'id' => $conversation->id,
                 'title' => $conversation->title,
+                'total_cost' => $conversation->total_cost,
             ],
             'messages' => $messages,
         ]);
@@ -100,7 +107,7 @@ class ChatController extends Controller
 
         $stream = $streamYoruResponse($conversation, $question, $request->validated('model'));
 
-        return $this->streamResponse($stream);
+        return $this->streamResponse($stream, $conversation, $request->validated('model') ?? config('yoru.model'));
     }
 
     public function start(SendChatMessageRequest $request, StreamYoruResponse $streamYoruResponse): StreamedResponse
@@ -117,10 +124,10 @@ class ChatController extends Controller
 
         $stream = $streamYoruResponse($conversation, $question, $request->validated('model'));
 
-        return $this->streamResponse($stream, $conversation);
+        return $this->streamResponse($stream, $conversation, $request->validated('model') ?? config('yoru.model'), true);
     }
 
-    private function streamResponse(StreamableAgentResponse $stream, ?Conversation $conversation = null): StreamedResponse
+    private function streamResponse(StreamableAgentResponse $stream, Conversation $conversation, string $model, bool $isNew = false): StreamedResponse
     {
         $headers = [
             'Cache-Control' => 'no-cache, no-transform',
@@ -128,11 +135,11 @@ class ChatController extends Controller
             'X-Accel-Buffering' => 'no',
         ];
 
-        if ($conversation !== null) {
+        if ($isNew) {
             $headers['X-Conversation-Id'] = (string) $conversation->id;
         }
 
-        return response()->stream(function () use ($stream): void {
+        return response()->stream(function () use ($stream, $conversation, $model): void {
             try {
                 foreach ($stream as $event) {
                     if ($event instanceof TextDelta || $event instanceof ReasoningDelta) {
@@ -143,7 +150,16 @@ class ChatController extends Controller
                         flush();
                     }
                 }
-                echo "data: {\"type\":\"done\"}\n\n";
+                $inputTokens = $stream->usage->inputTokens ?? 0;
+                $outputTokens = $stream->usage->outputTokens ?? 0;
+                echo 'data: '.json_encode([
+                    'type' => 'done',
+                    'model' => $model,
+                    'input_tokens' => $inputTokens,
+                    'output_tokens' => $outputTokens,
+                    'cost' => (new CalculateMessageCost)($model, $inputTokens, $outputTokens),
+                    'total_cost' => round((float) $conversation->messages()->where('role', 'assistant')->sum('cost'), 8),
+                ], JSON_THROW_ON_ERROR)."\n\n";
                 flush();
             } catch (Throwable $exception) {
                 report($exception);

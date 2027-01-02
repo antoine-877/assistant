@@ -44,11 +44,17 @@ class StreamYoruResponse
             ->withMessages($history)
             ->stream($question, provider: config('yoru.provider'), model: $model)
             ->then(function (StreamedAgentResponse $response) use ($conversation, $model): void {
+                $inputTokens = $response->usage->inputTokens;
+                $outputTokens = $response->usage->outputTokens;
+
                 $conversation->messages()->create([
                     'role' => 'assistant',
                     'content' => $response->text,
                     'model' => $model,
                     'reasoning' => $response->reasoning !== '' ? $response->reasoning : null,
+                    'input_tokens' => $inputTokens,
+                    'output_tokens' => $outputTokens,
+                    'cost' => (new CalculateMessageCost)($model, $inputTokens, $outputTokens),
                 ]);
             });
     }
