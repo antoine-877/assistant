@@ -11,7 +11,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('parametres/mes-instructions', [AssistantInstructionsController::class, 'edit'])->name('assistant-instructions.edit');
     Route::patch('parametres/mes-instructions', [AssistantInstructionsController::class, 'update'])->name('assistant-instructions.update');
     Route::inertia('parametres/langue', 'settings/Language')->name('language.edit');
-    Route::get('settings/appearance', [DisplayPreferencesController::class, 'edit'])->name('appearance.edit');
+    Route::get('settings/appearance', [DisplayPreferencesController::class, 'edit'])
+        ->middleware('verified')
+        ->name('appearance.edit');
     Route::patch('settings/appearance', [DisplayPreferencesController::class, 'update'])->name('appearance.update');
     Route::redirect('settings', '/settings/profile');
 
