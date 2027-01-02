@@ -14,7 +14,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/appearance', [DisplayPreferencesController::class, 'edit'])
         ->middleware('verified')
         ->name('appearance.edit');
-    Route::patch('settings/appearance', [DisplayPreferencesController::class, 'update'])->name('appearance.update');
+    Route::patch('settings/appearance', [DisplayPreferencesController::class, 'update'])
+        ->middleware('verified')
+        ->name('appearance.update');
     Route::redirect('settings', '/settings/profile');
 
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
